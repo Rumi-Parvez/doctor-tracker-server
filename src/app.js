@@ -2,10 +2,12 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import mongoose from "mongoose";
 import { toNodeHandler } from "better-auth/node";
 import { corsOptions } from "./config/cors.js";
-import { env } from "./config/env.js";
-import { auth } from "./auth/auth.js";
+import { connectDatabase } from "./config/database.js";
+import { env, isProduction } from "./config/env.js";
+import { auth, connectAuthDatabase } from "./auth/auth.js";
 import { apiLimiter } from "./middlewares/rate-limit.middleware.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import authRoutes from "./modules/auth/authRoutes.js";
@@ -23,15 +25,45 @@ const app = express();
 app.set("trust proxy", 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors(corsOptions));
-app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+app.use(morgan(isProduction ? "combined" : "dev"));
+
+app.get("/", (_req, res) => {
+  res.json({
+    success: true,
+    message: "Doctor Tracker API is running",
+    health: "/health",
+  });
+});
+
+app.get("/favicon.ico", (_req, res) => {
+  res.status(204).end();
+});
+
+app.get("/health", (_req, res) => {
+  res.json({
+    success: true,
+    message: "Doctor Tracker API is healthy",
+    data: {
+      uptime: process.uptime(),
+      database: mongoose.connection.readyState === 1 ? "connected" : "idle",
+    },
+  });
+});
+
+// Vercel serverless functions import app directly without running server.js bootstrap().
+app.use(async (_req, _res, next) => {
+  try {
+    await Promise.all([connectDatabase(), connectAuthDatabase()]);
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.all("/api/auth", toNodeHandler(auth));
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
-
-app.get("/health", (_req, res) => {
-  res.json({ success: true, message: "Doctor Tracker API is healthy", data: { uptime: process.uptime() } });
-});
 
 app.use("/api/v1", apiLimiter);
 app.use("/api/v1/auth", authRoutes);

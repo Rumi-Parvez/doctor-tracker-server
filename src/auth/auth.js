@@ -1,21 +1,40 @@
 import { MongoClient } from "mongodb";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
+import { bearer } from "better-auth/plugins";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { z } from "zod";
 import { User } from "../models/user.model.js";
-import { env } from "../config/env.js";
+import { env, isProduction } from "../config/env.js";
+import { getTrustedOrigins } from "../config/cors.js";
 
-const authMongoClient = new MongoClient(env.BETTER_AUTH_MONGODB_URI);
+const authMongoClient = new MongoClient(env.BETTER_AUTH_MONGODB_URI, {
+  serverSelectionTimeoutMS: 15000,
+  maxPoolSize: 10,
+});
 export const authDatabase = authMongoClient.db();
 
+let authConnectPromise = globalThis.__dtAuthMongoPromise || null;
+
 export async function connectAuthDatabase() {
-  await authMongoClient.connect();
+  if (!authConnectPromise) {
+    authConnectPromise = authMongoClient.connect().catch((error) => {
+      authConnectPromise = null;
+      globalThis.__dtAuthMongoPromise = null;
+      throw error;
+    });
+    globalThis.__dtAuthMongoPromise = authConnectPromise;
+  }
+  return authConnectPromise;
 }
 
 export async function disconnectAuthDatabase() {
+  authConnectPromise = null;
+  globalThis.__dtAuthMongoPromise = null;
   await authMongoClient.close();
 }
+
+const isHttpsDeployment = isProduction || env.BETTER_AUTH_URL.startsWith("https://");
 
 const socialProviders =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -33,6 +52,7 @@ export const auth = betterAuth({
   basePath: "/api/auth",
   secret: env.BETTER_AUTH_SECRET,
   database: mongodbAdapter(authDatabase, { client: authMongoClient, transaction: false }),
+  plugins: [bearer()],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
@@ -40,7 +60,21 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
   },
   socialProviders,
-  trustedOrigins: [env.FRONTEND_URL, env.BETTER_AUTH_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
+  trustedOrigins: getTrustedOrigins,
+  advanced: {
+    useSecureCookies: isHttpsDeployment,
+    defaultCookieAttributes: isHttpsDeployment
+      ? {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+          partitioned: true,
+        }
+      : {
+          sameSite: "lax",
+          httpOnly: true,
+        },
+  },
   user: {
     additionalFields: {
       role: {
