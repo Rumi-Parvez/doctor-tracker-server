@@ -26,12 +26,14 @@ const staticAllowedOrigins = Array.from(
 );
 
 const vercelAppOriginPattern = /^https:\/\/doctor-tracker(?:-[a-z0-9-]+)*\.vercel\.app$/i;
+const localhostOriginPattern = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
 export function isAllowedOrigin(origin) {
   if (!origin) return true;
   const normalized = normalizeOrigin(origin);
   if (staticAllowedOrigins.includes(normalized)) return true;
   if (vercelAppOriginPattern.test(normalized)) return true;
+  if (localhostOriginPattern.test(normalized)) return true;
   return false;
 }
 

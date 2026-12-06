@@ -7,7 +7,49 @@ import { auth } from "./auth.js";
 async function getSessionUser(req) {
   const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
   if (!session?.user) return null;
-  return User.findOne({ authId: session.user.id, isDeleted: false });
+
+  const existing = await User.findOne({ authId: session.user.id });
+  if (existing) {
+    return existing.isDeleted ? null : existing;
+  }
+
+  const normalizedEmail = String(session.user.email || "").toLowerCase().trim();
+  if (!normalizedEmail) return null;
+
+  const existingByEmail = await User.findOne({ email: normalizedEmail });
+  if (existingByEmail) {
+    if (existingByEmail.isDeleted) return null;
+    if (!existingByEmail.authId) {
+      existingByEmail.authId = session.user.id;
+      if (!existingByEmail.avatar && session.user.image) existingByEmail.avatar = session.user.image;
+      existingByEmail.lastLoginAt = new Date();
+      await existingByEmail.save();
+      return existingByEmail;
+    }
+    return null;
+  }
+
+  const role = session.user.role === "doctor" ? "doctor" : "patient";
+  try {
+    return await User.create({
+      authId: session.user.id,
+      fullName: session.user.name || normalizedEmail.split("@")[0],
+      email: normalizedEmail,
+      phone: session.user.phone || "",
+      avatar: session.user.image || "",
+      role,
+      status: "active",
+      lastLoginAt: new Date(),
+      ...(role === "doctor"
+        ? { doctorProfile: {} }
+        : { patientProfile: { careStatus: "active", assignedDoctorIds: [] } }),
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return User.findOne({ authId: session.user.id, isDeleted: false });
+    }
+    throw error;
+  }
 }
 
 export const requireAuth = asyncHandler(async (req, _res, next) => {
