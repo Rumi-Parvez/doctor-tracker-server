@@ -4,7 +4,7 @@ import { Follow } from "../../models/follow.model.js";
 import { CareStatusHistory } from "../../models/care-status-history.model.js";
 import { ApiError, sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
-import { buildMeta, buildSort, escapeRegex, getPagination } from "../../utils/pagination.js";
+import { buildCreatedAtFilter, buildMeta, buildSort, escapeRegex, getPagination } from "../../utils/pagination.js";
 import { canAccessPatient, isAssignedDoctor } from "../../auth/roleMiddleware.js";
 import { createAuthAccount, revokeAuthSessions, syncAuthUser } from "../../auth/authService.js";
 import { ensureAssignableDoctors, serializePatient } from "../../services/user.service.js";
@@ -49,13 +49,17 @@ export const listPatients = asyncHandler(async (req, res) => {
   const filter = { role: "patient", isDeleted: false };
   if (req.query.careStatus) filter["patientProfile.careStatus"] = req.query.careStatus;
   if (req.query.status) filter.status = req.query.status;
+  if (req.query.gender) filter["patientProfile.gender"] = req.query.gender;
+  if (req.query.condition) filter["patientProfile.condition"] = new RegExp(escapeRegex(req.query.condition), "i");
+  const createdAtFilter = buildCreatedAtFilter(req.query);
+  if (createdAtFilter) filter.createdAt = createdAtFilter;
   if (req.query.doctorId) {
     if (!mongoose.isValidObjectId(req.query.doctorId)) throw new ApiError(400, "Invalid doctor id");
     filter["patientProfile.assignedDoctorIds"] = req.query.doctorId;
   }
   if (req.query.search) {
     const rx = new RegExp(escapeRegex(req.query.search), "i");
-    filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }];
+    filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }, { "patientProfile.condition": rx }];
   }
 
   const [patients, total] = await Promise.all([
@@ -76,7 +80,7 @@ export const listPatients = asyncHandler(async (req, res) => {
 });
 
 export const createPatient = asyncHandler(async (req, res) => {
-  const { fullName, email, password, phone, avatar, dateOfBirth, gender, assignedDoctorIds, careStatus, status } = req.body;
+  const { fullName, email, password, phone, avatar, dateOfBirth, gender, condition, assignedDoctorIds, careStatus, status } = req.body;
   const existing = await User.findOne({ email });
   if (existing) throw new ApiError(409, "An account with this email already exists");
 
@@ -86,6 +90,7 @@ export const createPatient = asyncHandler(async (req, res) => {
   patient.patientProfile = {
     dateOfBirth: parseDob(dateOfBirth),
     gender,
+    condition: condition || "",
     assignedDoctorIds: doctorIds,
     careStatus,
   };
@@ -169,11 +174,15 @@ export const updatePatient = asyncHandler(async (req, res) => {
 
   const body = req.body;
   if (!isAdmin) {
-    const allowed = ["careStatus", "note"];
+    const allowed = ["careStatus", "condition", "note"];
     const illegal = Object.keys(body).filter((key) => !allowed.includes(key));
     if (illegal.length) {
-      throw new ApiError(403, "Doctors can only update care status for assigned patients");
+      throw new ApiError(403, "Doctors can only update care status and clinical condition for assigned patients");
     }
+  }
+
+  if (body.condition !== undefined) {
+    patient.patientProfile.condition = body.condition;
   }
 
   if (isAdmin) {
@@ -240,12 +249,16 @@ export const updateCareStatus = asyncHandler(async (req, res) => {
   const assigned = isAssignedDoctor(patient, req.user._id);
   if (!isAdmin && !assigned) throw new ApiError(403, "You are not assigned to this patient");
 
-  const { careStatus, note } = req.body;
+  const { careStatus, condition, note } = req.body;
+  if (condition !== undefined) {
+    patient.patientProfile.condition = condition;
+  }
   const oldStatus = patient.patientProfile.careStatus;
   if (oldStatus === careStatus) {
+    if (condition !== undefined) await patient.save();
     return sendSuccess(res, {
-      message: "Care status is already up to date",
-      data: { patientId: patient._id, oldStatus, newStatus: careStatus, changed: false },
+      message: condition !== undefined ? "Patient condition updated successfully" : "Care status is already up to date",
+      data: { patientId: patient._id, oldStatus, newStatus: careStatus, condition: patient.patientProfile.condition, changed: false },
     });
   }
 

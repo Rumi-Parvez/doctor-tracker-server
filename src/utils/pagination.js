@@ -50,3 +50,47 @@ export function parseDateRange(query = {}) {
 
   return { start, end, range };
 }
+
+export function buildCreatedAtFilter(query = {}) {
+  const range = String(query.dateRange || "").trim();
+  const fromRaw = query.dateFrom ? String(query.dateFrom).trim() : "";
+  const toRaw = query.dateTo ? String(query.dateTo).trim() : "";
+  const now = new Date();
+  let start = null;
+  let end = null;
+
+  if (range === "today") {
+    start = new Date(now);
+    start.setUTCHours(0, 0, 0, 0);
+  } else if (range === "7d") {
+    start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  } else if (range === "30d") {
+    start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  } else if (range === "90d") {
+    start = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+  } else if (range === "1y" || range === "year") {
+    start = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+  }
+
+  if (fromRaw) {
+    const parsedFrom = new Date(fromRaw);
+    if (!Number.isNaN(parsedFrom.getTime())) {
+      parsedFrom.setUTCHours(0, 0, 0, 0);
+      start = parsedFrom;
+    }
+  }
+
+  if (toRaw) {
+    const parsedTo = new Date(toRaw);
+    if (!Number.isNaN(parsedTo.getTime())) {
+      parsedTo.setUTCHours(23, 59, 59, 999);
+      end = parsedTo;
+    }
+  }
+
+  if (!start && !end) return undefined;
+  const createdAt = {};
+  if (start) createdAt.$gte = start;
+  if (end) createdAt.$lte = end;
+  return createdAt;
+}

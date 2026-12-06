@@ -16,6 +16,7 @@ const patientProfileSchema = new mongoose.Schema(
   {
     dateOfBirth: { type: Date },
     gender: { type: String, enum: [...GENDERS, ""], default: "" },
+    condition: { type: String, trim: true, maxlength: 120, default: "" },
     assignedDoctorIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     careStatus: { type: String, enum: CARE_STATUSES, default: "active" },
   },
@@ -59,9 +60,13 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ role: 1, status: 1 });
+userSchema.index({ role: 1, isDeleted: 1, createdAt: -1 });
+userSchema.index({ role: 1, isDeleted: 1, status: 1, createdAt: -1 });
 userSchema.index({ "doctorProfile.specialization": 1 });
 userSchema.index({ "patientProfile.assignedDoctorIds": 1 });
 userSchema.index({ "patientProfile.careStatus": 1 });
+userSchema.index({ role: 1, isDeleted: 1, "patientProfile.careStatus": 1, createdAt: -1 });
+userSchema.index({ "patientProfile.condition": 1 });
 userSchema.index({ fullName: 1 });
 userSchema.index({ createdAt: -1 });
 

@@ -15,6 +15,7 @@ export const createPatientSchema = z.object({
   avatar: z.string().trim().max(500).optional().default(""),
   dateOfBirth: optionalDate,
   gender: z.enum([...GENDERS, ""]).optional().default(""),
+  condition: z.string().trim().max(120).optional().default(""),
   assignedDoctorIds: z.array(z.string().trim()).optional().default([]),
   careStatus: z.enum(CARE_STATUSES).optional().default("active"),
   status: z.enum(ACCOUNT_STATUSES).optional().default("active"),
@@ -27,6 +28,7 @@ export const updatePatientSchema = z.object({
   avatar: z.string().trim().max(500).optional(),
   dateOfBirth: optionalDate,
   gender: z.enum([...GENDERS, ""]).optional(),
+  condition: z.string().trim().max(120).optional(),
   assignedDoctorIds: z.array(z.string().trim()).optional(),
   careStatus: z.enum(CARE_STATUSES).optional(),
   note: z.string().trim().max(500).optional(),
@@ -35,6 +37,7 @@ export const updatePatientSchema = z.object({
 
 export const updateCareStatusSchema = z.object({
   careStatus: z.enum(CARE_STATUSES, { message: "Invalid care status" }),
+  condition: z.string().trim().max(120).optional(),
   note: z.string().trim().max(500).optional().default(""),
 });
 

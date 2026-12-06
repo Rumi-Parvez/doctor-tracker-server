@@ -176,6 +176,7 @@ async function main() {
         email: patEmail,
         password: smokePass,
         gender: "female",
+        condition: "Hypertension",
         assignedDoctorIds: [docId],
         careStatus: "active",
       }),
@@ -183,6 +184,33 @@ async function main() {
     assert(createdPat.response.status === 201, `Admin create patient failed: ${createdPat.body?.message}`);
     const patId = createdPat.body.data._id;
     cleanupUserIds.push(patId);
+
+    // 8b. Date-wise & condition filters + add/remove patient under specific doctor
+    const docDateFiltered = await request(`${API_BASE}/doctors?dateRange=30d&search=${encodeURIComponent("Dr. Smoke Primary")}`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert(docDateFiltered.response.ok && docDateFiltered.body?.data?.length === 1, "Doctor date-wise filter failed");
+
+    const patConditionFiltered = await request(`${API_BASE}/patients?condition=Hypertension&dateRange=30d&gender=female`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert(
+      patConditionFiltered.response.ok && patConditionFiltered.body?.data?.some((p) => p._id === patId),
+      "Patient condition/date/gender filter failed"
+    );
+
+    const directAssignPat = await request(`${API_BASE}/doctors/${otherDocId}/patients`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: adminCookie },
+      body: JSON.stringify({ patientId: patId }),
+    });
+    assert(directAssignPat.response.ok, "Admin assign existing patient to doctor failed");
+
+    const directRemovePat = await request(`${API_BASE}/doctors/${otherDocId}/patients/${patId}`, {
+      method: "DELETE",
+      headers: { Cookie: adminCookie },
+    });
+    assert(directRemovePat.response.ok, "Admin remove patient from doctor list failed");
 
     // 9. Doctor ownership enforcement
     const docSignIn = await signIn(AUTH_BASE, docEmail, smokePass);

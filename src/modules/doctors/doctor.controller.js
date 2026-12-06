@@ -5,7 +5,7 @@ import { Article } from "../../models/article.model.js";
 import { ApiError, sendSuccess } from "../../utils/api-response.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { createAuthAccount, revokeAuthSessions, syncAuthUser } from "../../auth/authService.js";
-import { buildMeta, buildSort, escapeRegex, getPagination } from "../../utils/pagination.js";
+import { buildCreatedAtFilter, buildMeta, buildSort, escapeRegex, getPagination } from "../../utils/pagination.js";
 import { publicDoctorFields, serializeDoctor, getDoctorStats, serializePatient } from "../../services/user.service.js";
 import { logActivity } from "../../services/activity.service.js";
 
@@ -32,6 +32,8 @@ export const listDoctors = asyncHandler(async (req, res) => {
   }
 
   if (req.query.specialization) filter["doctorProfile.specialization"] = req.query.specialization;
+  const createdAtFilter = buildCreatedAtFilter(req.query);
+  if (createdAtFilter) filter.createdAt = createdAtFilter;
   if (req.query.search) {
     const rx = new RegExp(escapeRegex(req.query.search), "i");
     filter.$or = [
@@ -188,9 +190,13 @@ export const getDoctorPatients = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = { role: "patient", isDeleted: false, "patientProfile.assignedDoctorIds": doctor._id };
   if (req.query.careStatus) filter["patientProfile.careStatus"] = req.query.careStatus;
+  if (req.query.gender) filter["patientProfile.gender"] = req.query.gender;
+  if (req.query.condition) filter["patientProfile.condition"] = new RegExp(escapeRegex(req.query.condition), "i");
+  const createdAtFilter = buildCreatedAtFilter(req.query);
+  if (createdAtFilter) filter.createdAt = createdAtFilter;
   if (req.query.search) {
     const rx = new RegExp(escapeRegex(req.query.search), "i");
-    filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }];
+    filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }, { "patientProfile.condition": rx }];
   }
 
   const [patients, total] = await Promise.all([
@@ -203,6 +209,117 @@ export const getDoctorPatients = asyncHandler(async (req, res) => {
     data: patients.map(serializePatient),
     meta: buildMeta({ page, limit, total }),
   });
+});
+
+export const addDoctorPatient = asyncHandler(async (req, res) => {
+  const doctor = await findDoctorOrThrow(req.params.id);
+  const body = req.body;
+
+  if ("patientId" in body) {
+    assertObjectId(body.patientId, "patient id");
+    const patient = await User.findOne({ _id: body.patientId, role: "patient", isDeleted: false });
+    if (!patient) throw new ApiError(404, "Patient not found");
+
+    const currentIds = (patient.patientProfile?.assignedDoctorIds || []).map(String);
+    if (!currentIds.includes(String(doctor._id))) {
+      patient.patientProfile = {
+        ...(patient.patientProfile?.toObject?.() || patient.patientProfile || {}),
+        assignedDoctorIds: [...(patient.patientProfile?.assignedDoctorIds || []), doctor._id],
+      };
+      await patient.save();
+      await logActivity({
+        actor: req.user,
+        action: "PATIENT_ASSIGNED",
+        targetType: "user",
+        targetId: patient._id,
+        description: `Assigned ${patient.fullName} to ${doctor.fullName}`,
+      });
+    }
+
+    return sendSuccess(res, {
+      status: 200,
+      message: "Patient assigned to doctor successfully",
+      data: serializePatient(patient),
+    });
+  }
+
+  const existing = await User.findOne({ email: body.email });
+  if (existing) throw new ApiError(409, "An account with this email already exists");
+
+  const dob = body.dateOfBirth ? new Date(body.dateOfBirth) : undefined;
+  const patient = await createAuthAccount({
+    fullName: body.fullName,
+    email: body.email,
+    password: body.password,
+    phone: body.phone,
+    avatar: body.avatar,
+    role: "patient",
+  });
+  patient.status = body.status;
+  patient.patientProfile = {
+    dateOfBirth: dob,
+    gender: body.gender || "",
+    condition: body.condition || "",
+    assignedDoctorIds: [doctor._id],
+    careStatus: body.careStatus || "active",
+  };
+  await patient.save();
+
+  await logActivity({
+    actor: req.user,
+    action: "PATIENT_CREATED",
+    targetType: "user",
+    targetId: patient._id,
+    description: `Added patient ${patient.fullName} under ${doctor.fullName}`,
+  });
+
+  return sendSuccess(res, {
+    status: 201,
+    message: "Patient added to doctor successfully",
+    data: serializePatient(patient),
+  });
+});
+
+export const removeDoctorPatient = asyncHandler(async (req, res) => {
+  const doctor = await findDoctorOrThrow(req.params.id);
+  assertObjectId(req.params.patientId, "patient id");
+  const patient = await User.findOne({ _id: req.params.patientId, role: "patient", isDeleted: false });
+  if (!patient) throw new ApiError(404, "Patient not found");
+
+  const archivePatient = req.query.archive === "true";
+  patient.patientProfile = {
+    ...(patient.patientProfile?.toObject?.() || patient.patientProfile || {}),
+    assignedDoctorIds: (patient.patientProfile?.assignedDoctorIds || []).filter(
+      (assignedId) => String(assignedId) !== String(doctor._id)
+    ),
+  };
+
+  if (archivePatient) {
+    patient.isDeleted = true;
+    patient.status = "suspended";
+    await patient.save();
+    await revokeAuthSessions(patient.authId);
+    await Follow.deleteMany({ patientId: patient._id });
+    await logActivity({
+      actor: req.user,
+      action: "PATIENT_ARCHIVED",
+      targetType: "user",
+      targetId: patient._id,
+      description: `Archived patient ${patient.fullName} from ${doctor.fullName}'s list`,
+    });
+    return sendSuccess(res, { message: "Patient deleted from doctor list and archived", data: null });
+  }
+
+  await patient.save();
+  await logActivity({
+    actor: req.user,
+    action: "PATIENT_UNASSIGNED",
+    targetType: "user",
+    targetId: patient._id,
+    description: `Removed ${patient.fullName} from ${doctor.fullName}'s patient list`,
+  });
+
+  return sendSuccess(res, { message: "Patient removed from doctor's patient list", data: null });
 });
 
 export const getDoctorArticles = asyncHandler(async (req, res) => {
