@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../config/prisma.js";
-import { authenticate } from "../middlewares/auth.js";
+import { authenticate, optionalAuth } from "../middlewares/auth.js";
 import { authLimiter } from "../middlewares/rate-limit.middleware.js";
 import { validate } from "../middlewares/validate.js";
 import { ApiError, asyncHandler, sendSuccess } from "../utils/api-response.js";
@@ -139,6 +139,15 @@ router.post("/logout", (_req, res) => {
 router.get("/me", authenticate, asyncHandler(async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.auth.id }, include: ME_INCLUDE });
   sendSuccess(res, { data: meResponse(user) });
+}));
+
+// Non-throwing session probe for browser mount checks (avoids 401 console noise when logged out)
+router.get("/session", optionalAuth, asyncHandler(async (req, res) => {
+  if (!req.auth) {
+    return sendSuccess(res, { data: { user: null } });
+  }
+  const user = await prisma.user.findUnique({ where: { id: req.auth.id }, include: ME_INCLUDE });
+  return sendSuccess(res, { data: { user: user ? meResponse(user) : null } });
 }));
 
 const updateMeSchema = z.object({
