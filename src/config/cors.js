@@ -18,6 +18,8 @@ export const allowedOrigins = Array.from(
     [
       ...splitOrigins(env.FRONTEND_URL),
       ...splitOrigins(env.CORS_ORIGINS),
+      "https://carepoint-three-pi.vercel.app",
+      "https://doctor-tracker-xi-seven.vercel.app",
       "http://localhost:3000",
       "http://127.0.0.1:3000",
     ].filter(Boolean)
