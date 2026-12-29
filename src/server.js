@@ -1,36 +1,38 @@
+import http from "node:http";
 import app from "./app.js";
 import { env } from "./config/env.js";
-import { connectDatabase, disconnectDatabase } from "./config/database.js";
-import { connectAuthDatabase, disconnectAuthDatabase } from "./auth/auth.js";
+import { prisma } from "./config/prisma.js";
+import { initSocket, getIO } from "./realtime/socket.js";
+import { startExpirySweeper, stopExpirySweeper } from "./jobs/expiry.js";
 
-async function bootstrap() {
-  try {
-    await connectDatabase();
-    await connectAuthDatabase();
-    const server = app.listen(env.PORT, () => {
-      console.log(`[api] Doctor Tracker API running on http://localhost:${env.PORT}`);
-      console.log(`[api] Health check: http://localhost:${env.PORT}/health`);
-    });
+const server = http.createServer(app);
+initSocket(server);
+startExpirySweeper(30_000);
 
-    const shutdown = async (signal) => {
-      console.log(`[api] ${signal} received, shutting down...`);
-      server.close(async () => {
-        await disconnectAuthDatabase();
-        await disconnectDatabase();
-        process.exit(0);
-      });
-    };
+server.listen(env.PORT, () => {
+  console.log(`CareGuid API listening on http://localhost:${env.PORT}`);
+  console.log(`Swagger UI: http://localhost:${env.PORT}/api-docs`);
+  console.log(`Environment: ${env.NODE_ENV}`);
+});
 
-    process.on("SIGINT", () => shutdown("SIGINT"));
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
-  } catch (error) {
-    console.error("[api] failed to start:", error);
-    process.exit(1);
-  }
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n[${signal}] shutting down...`);
+  stopExpirySweeper();
+  const io = getIO();
+  if (io) io.close();
+  server.close(async () => {
+    try {
+      await prisma.$disconnect();
+    } finally {
+      process.exit(0);
+    }
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
 }
 
-if (!process.env.VERCEL) {
-  bootstrap();
-}
-
-export default app;
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("unhandledRejection", (reason) => console.error("[unhandledRejection]", reason));
