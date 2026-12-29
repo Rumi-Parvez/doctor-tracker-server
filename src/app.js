@@ -46,7 +46,7 @@ export function createApp() {
       await prisma.$queryRaw`SELECT 1`;
       res.json({
         success: true,
-        message: "CareGuid API is healthy",
+        message: "CarePoint API is healthy",
         data: { status: "ok", database: "connected", timestamp: new Date().toISOString() },
       });
     } catch {
@@ -63,7 +63,7 @@ export function createApp() {
     "/api-docs",
     swaggerUi.serve,
     swaggerUi.setup(openApiSpec, {
-      customSiteTitle: "CareGuid API Docs",
+      customSiteTitle: "CarePoint API Docs",
       swaggerOptions: { persistAuthorization: true, withCredentials: true, docExpansion: "none", filter: true },
     })
   );
@@ -71,7 +71,7 @@ export function createApp() {
   app.get("/", (_req, res) => {
     res.json({
       success: true,
-      message: "CareGuid Healthcare & Diagnostic Center API",
+      message: "CarePoint Healthcare & Diagnostic Center API",
       data: {
         version: "2.0.0",
         docs: "/api-docs",

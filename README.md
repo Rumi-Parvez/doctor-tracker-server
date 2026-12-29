@@ -12,8 +12,8 @@ The backend follows a modular architecture with centralized middleware, request 
 
 | Resource | URL |
 |---|---|
-| Live Frontend | [Doctor Tracker](https://doctor-tracker-xi-seven.vercel.app/) |
-| Live Backend | [Doctor Tracker API](https://doctor-tracker-server-steel.vercel.app/) |
+| Live Frontend | [Doctor Tracker](carepoint-three-pi.vercel.app) |
+| Live Backend | [Doctor Tracker API](carepointserver.vercel.app/) |
 | Backend Repository | [GitHub Repository](https://github.com/Rumi-Parvez/doctor-tracker-server) |
 | Frontend Repository | [Frontend Repository](https://github.com/Rumi-Parvez/doctor-tracker) |
 
@@ -756,7 +756,7 @@ Doctor Tracker Backend is deployed on Vercel.
 
 **Production API:**
 
-https://doctor-tracker-server-steel.vercel.app/
+carepointserver.vercel.app
 
 The project includes a serverless entry point:
 
@@ -854,7 +854,7 @@ https://github.com/Rumi-Parvez/doctor-tracker-server
 
 ### Live Application
 
-https://doctor-tracker-xi-seven.vercel.app/
+carepoint-three-pi.vercel.app
 
 ---
 
@@ -902,7 +902,7 @@ Doctor Tracker Backend is developed and maintained by **Rumi Parvez**, with a fo
 
 ### Project Links
 
-- [Live Application](https://doctor-tracker-xi-seven.vercel.app/)
+- [Live Application](carepoint-three-pi.vercel.app)
 - [Frontend Repository](https://github.com/Rumi-Parvez/doctor-tracker)
 - [Backend Repository](https://github.com/Rumi-Parvez/doctor-tracker-server)
 

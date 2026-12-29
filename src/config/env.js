@@ -17,6 +17,10 @@ const schema = z.object({
   ADMIN_NAME: z.string().default("Platform Admin"),
   ADMIN_EMAIL: z.string().email().default("admin@careguid.com"),
   ADMIN_PASSWORD: z.string().min(8).default("Admin@12345"),
+  GEMINI_API_KEY: z.string().optional().default(""),
+  GEMINI_MODEL: z.string().optional().default("gemini-helium"),
+  OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
 });
 
 const parsed = schema.safeParse({

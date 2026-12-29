@@ -16,6 +16,7 @@ import notificationRoutes from "./notifications.routes.js";
 import analyticsRoutes from "./analytics.routes.js";
 import auditRoutes from "./audit.routes.js";
 import contentRoutes from "./content.routes.js";
+import aiRoutes from "./ai.routes.js";
 
 const router = Router();
 
@@ -32,6 +33,7 @@ router.use("/queue", queueRoutes);
 router.use("/consultations", consultationRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/analytics", analyticsRoutes);
+router.use("/ai", aiRoutes);
 
 // Routers below declare their own full resource paths.
 router.use("/", diagnosticsRoutes);

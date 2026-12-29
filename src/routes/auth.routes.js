@@ -10,6 +10,7 @@ import { publicUser } from "../utils/serializers.js";
 import { permissionsFor } from "../config/permissions.js";
 import { writeAudit } from "../services/audit.service.js";
 import { notify } from "../services/notification.service.js";
+import { env } from "../config/env.js";
 
 const router = Router();
 
@@ -55,8 +56,7 @@ router.get("/config", (_req, res) => {
   sendSuccess(res, {
     data: {
       registration: { enabled: true, roles: ["PATIENT"] },
-      oauth: { google: false },
-      holdTtlMinutes: 5,
+      holdTtlMinutes: env.HOLD_TTL_MINUTES || 5,
     },
   });
 });
@@ -88,8 +88,8 @@ router.post("/register", authLimiter, validate({ body: registerSchema }), asyncH
   setAuthCookie(res, token);
   await notify({
     userId: user.id,
-    title: "Welcome to CareGuid",
-    message: "Your patient account is ready. You can now book appointments and view your reports.",
+    title: "Welcome to CarePoint",
+    message: "Your patient account is ready. You can now book appointments, view invoices, and access lab reports.",
     type: "WELCOME",
   });
   await writeAudit({
